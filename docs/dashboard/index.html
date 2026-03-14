@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crabline v2 — Experiment Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+            background: #0d1117;
+            color: #c9d1d9;
+            padding: 2rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 { color: #58a6ff; margin-bottom: 0.5rem; font-size: 1.5rem; }
+        .subtitle { color: #8b949e; margin-bottom: 2rem; font-size: 0.9rem; }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .stat-card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 1.2rem;
+        }
+        .stat-card .label { color: #8b949e; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        .stat-card .value { color: #f0f6fc; font-size: 1.8rem; font-weight: bold; margin-top: 0.3rem; }
+        .stat-card .value.kept { color: #3fb950; }
+        .stat-card .value.discarded { color: #f85149; }
+        .stat-card .value.metric { color: #58a6ff; }
+        h2 { color: #c9d1d9; margin: 1.5rem 0 1rem; font-size: 1.1rem; }
+        .experiment {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 1rem 1.2rem;
+            margin-bottom: 0.75rem;
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            gap: 1rem;
+            align-items: center;
+        }
+        .experiment.kept { border-left: 3px solid #3fb950; }
+        .experiment.discarded { border-left: 3px solid #f85149; }
+        .experiment .badge {
+            font-size: 0.7rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            letter-spacing: 0.05em;
+        }
+        .experiment.kept .badge { background: #0d2818; color: #3fb950; }
+        .experiment.discarded .badge { background: #2d1013; color: #f85149; }
+        .experiment .title { color: #f0f6fc; font-weight: 600; }
+        .experiment .meta { color: #8b949e; font-size: 0.8rem; margin-top: 0.3rem; }
+        .experiment .bpb { font-size: 1.1rem; font-weight: bold; text-align: right; }
+        .experiment.kept .bpb { color: #3fb950; }
+        .experiment.discarded .bpb { color: #8b949e; }
+        .agents { display: flex; gap: 0.5rem; margin-top: 0.3rem; }
+        .agent-tag {
+            font-size: 0.7rem;
+            padding: 0.15rem 0.4rem;
+            border-radius: 3px;
+            background: #1f2937;
+            color: #9ca3af;
+        }
+        .empty-state { text-align: center; padding: 3rem; color: #8b949e; }
+        .footer { text-align: center; color: #484f58; margin-top: 3rem; font-size: 0.75rem; }
+        a { color: #58a6ff; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <h1>Crabline v2</h1>
+    <p class="subtitle">Multi-agent experiment harness — research dashboard</p>
+
+    <div class="stats" id="stats">
+        <div class="stat-card">
+            <div class="label">Total Experiments</div>
+            <div class="value" id="total-count">—</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">Kept</div>
+            <div class="value kept" id="kept-count">—</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">Discarded</div>
+            <div class="value discarded" id="discarded-count">—</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">Best val_bpb</div>
+            <div class="value metric" id="best-bpb">—</div>
+        </div>
+    </div>
+
+    <h2>Experiment Timeline</h2>
+    <div id="timeline">
+        <div class="empty-state">No experiments yet. Run <code>crabline run autoresearch</code> to start.</div>
+    </div>
+
+    <div class="footer">
+        <p>Crabline v2 — <a href="https://github.com/Deveraux-Parker/crabline-v2">GitHub</a></p>
+    </div>
+
+    <script>
+        async function loadFeed() {
+            try {
+                const response = await fetch('data/feed.json');
+                if (!response.ok) return [];
+                return await response.json();
+            } catch {
+                return [];
+            }
+        }
+
+        function render(experiments) {
+            const total = experiments.length;
+            const kept = experiments.filter(e => e.kept).length;
+            const discarded = total - kept;
+            const bpbs = experiments.filter(e => e.val_bpb != null && e.kept).map(e => e.val_bpb);
+            const bestBpb = bpbs.length ? Math.min(...bpbs) : null;
+
+            document.getElementById('total-count').textContent = total;
+            document.getElementById('kept-count').textContent = kept;
+            document.getElementById('discarded-count').textContent = discarded;
+            document.getElementById('best-bpb').textContent = bestBpb != null ? bestBpb.toFixed(6) : '—';
+
+            const timeline = document.getElementById('timeline');
+            if (total === 0) return;
+
+            timeline.innerHTML = '';
+            // Show newest first
+            const sorted = [...experiments].reverse();
+            for (const exp of sorted) {
+                const status = exp.kept ? 'kept' : 'discarded';
+                const div = document.createElement('div');
+                div.className = `experiment ${status}`;
+                div.innerHTML = `
+                    <div>
+                        <span class="badge">${status}</span>
+                    </div>
+                    <div>
+                        <div class="title">${exp.proposal_title || 'Untitled experiment'}</div>
+                        <div class="meta">${exp.experiment_id || ''} &middot; ${exp.track_id || ''}</div>
+                        <div class="agents">
+                            <span class="agent-tag">thinker: ${exp.thinker_agent || '?'}</span>
+                            <span class="agent-tag">builder: ${exp.builder_agent || '?'}</span>
+                        </div>
+                    </div>
+                    <div class="bpb">
+                        ${exp.val_bpb != null ? exp.val_bpb.toFixed(6) : '—'}
+                    </div>
+                `;
+                timeline.appendChild(div);
+            }
+        }
+
+        loadFeed().then(render);
+    </script>
+</body>
+</html>

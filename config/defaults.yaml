@@ -1,0 +1,23 @@
+docker:
+  image: crabline-sandbox
+  memory_limit: 4g
+  cpus: 2
+  pids_limit: 256
+  timeout: 1800
+
+roles:
+  thinker: gemini
+  builder: claude
+
+workflow: autoresearch
+
+# Modules to enable (empty for initial scope — dashboard/github_hub added later)
+modules: []
+
+state_dir: ./state
+
+autoresearch:
+  source_repo: ..
+  train_command: "uv run train.py"
+  time_budget: 300
+  track_id: "4090-5min-build"
